@@ -2,39 +2,85 @@ import React, { useState } from 'react';
 import Sidebar from './components/Sidebar';
 import Canvas from './components/Canvas';
 
+// TC-003: Grid Snap
+const GRID_SIZE = 20;
+const snapToGrid = (value) => Math.round(value / GRID_SIZE) * GRID_SIZE;
+
 function App() {
   const [elements, setElements] = useState([]);
   const [draggedItem, setDraggedItem] = useState(null);
+  const [dragType, setDragType] = useState(null); 
+  const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [selectedId, setSelectedId] = useState(null);
+  
+  // TC-002: Drop Zone Highlight için State
+  const [isDragOver, setIsDragOver] = useState(false);
 
-  // Sürükleme başladığında (Sidebar'dan)
-  const handleDragStart = (e, item) => {
+  // 1. Yeni eleman sürükleme (TC-001: Başlatma)
+  const handleDragStartNew = (e, item) => {
     setDraggedItem(item);
-    e.dataTransfer.effectAllowed = 'copy';
+    setDragType('new');
+    setDragOffset({ x: 0, y: 0 });
+    e.dataTransfer.effectAllowed = 'copy'; // Yeni ise kopyala ikonu
   };
 
-  // Canvas üzerine gelindiğinde
+  // 2. Mevcut elemanı taşıma
+  const handleDragStartExisting = (e, element) => {
+    setDraggedItem(element);
+    setDragType('existing');
+    const rect = e.target.getBoundingClientRect();
+    setDragOffset({
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top
+    });
+    e.dataTransfer.effectAllowed = 'move'; // Mevcutsa taşıma ikonu
+  };
+
+  // TC-002: Drop Zone Algılama ve Cursor Ayarı
   const handleDragOver = (e) => {
-    e.preventDefault(); // Drop'a izin ver
-    e.dataTransfer.dropEffect = 'copy';
+    e.preventDefault();
+    setIsDragOver(true); // Canvas üzerindeyiz, highlight yak
+    
+    // Cursor ikonunu zorla
+    if (dragType === 'new') {
+        e.dataTransfer.dropEffect = 'copy';
+    } else {
+        e.dataTransfer.dropEffect = 'move';
+    }
   };
 
-  // Bırakıldığında (Drop)
+  const handleDragLeave = () => {
+    setIsDragOver(false); // Canvas'tan çıktık, highlight söndür
+  };
+
   const handleDrop = (x, y) => {
+    setIsDragOver(false); // Bıraktık, highlight söndür
     if (!draggedItem) return;
 
-    const newElement = {
-      id: `elem_${draggedItem.type}_${Date.now()}`, // Unique ID
-      type: draggedItem.type,
-      content: { title: 'New Element', description: '...' },
-      position: { x, y },
-      size: draggedItem.defaultSize,
-      zIndex: elements.length + 1,
-      responsive: { mobile: { w: '100%' } } // Örnek data
-    };
+    let finalX = snapToGrid(x - dragOffset.x);
+    let finalY = snapToGrid(y - dragOffset.y);
 
-    setElements([...elements, newElement]);
-    setDraggedItem(null); // Reset
+    if (finalX < 0) finalX = 0;
+    if (finalY < 0) finalY = 0;
+
+    if (dragType === 'new') {
+      const newElement = {
+        id: `elem_${draggedItem.type}_${Date.now()}`,
+        type: draggedItem.type,
+        position: { x: finalX, y: finalY },
+        size: draggedItem.defaultSize,
+        zIndex: elements.length + 1,
+      };
+      setElements([...elements, newElement]);
+    } else if (dragType === 'existing') {
+      setElements(elements.map(el => 
+        el.id === draggedItem.id 
+          ? { ...el, position: { x: finalX, y: finalY } } 
+          : el
+      ));
+    }
+    setDraggedItem(null);
+    setDragType(null);
   };
 
   const handleDelete = (id) => {
@@ -42,62 +88,50 @@ function App() {
     setSelectedId(null);
   };
 
-  // JSON Export (Resim 2'deki formata uygun)
   const handleExport = () => {
     const exportData = {
-      project: {
-        name: "Test Builder Layout",
-        version: "1.0",
-        created: new Date().toISOString(),
-      },
-      elements: elements,
-      metadata: {
-        totalElements: elements.length,
-        exportFormat: "json"
-      }
+      project: { name: "Test Builder", created: new Date().toISOString() },
+      canvas: { width: 1024, grid: { enabled: true, size: GRID_SIZE } },
+      elements: elements
     };
-
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportData, null, 2));
     const downloadAnchorNode = document.createElement('a');
     downloadAnchorNode.setAttribute("href", dataStr);
-    downloadAnchorNode.setAttribute("download", "layout_config.json");
+    downloadAnchorNode.setAttribute("download", "layout.json");
     document.body.appendChild(downloadAnchorNode);
     downloadAnchorNode.click();
     downloadAnchorNode.remove();
   };
 
   return (
-    <div className="flex h-screen font-sans text-gray-800">
-      <Sidebar onDragStart={handleDragStart} />
-      
-      <div className="flex-1 flex flex-col h-screen">
-        {/* Üst Bar (Nav) */}
+    <div className="flex h-screen font-sans text-gray-800 overflow-hidden">
+      <div className="flex-1 flex flex-col h-screen relative">
         <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8 shadow-sm z-10">
             <div className="flex items-center gap-4">
-                <span className="font-bold text-lg text-gray-700">My New Page</span>
-                <span className="bg-green-100 text-green-700 px-2 py-1 rounded text-xs font-semibold">Draft</span>
+                <span className="font-bold text-xl text-slate-800">Page Builder</span>
+                <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-bold">DRAFT</span>
             </div>
-            <div className="flex gap-3">
-                <button className="px-4 py-2 text-sm font-medium text-gray-600 hover:text-gray-900">Preview</button>
-                <button 
-                    onClick={handleExport}
-                    className="px-4 py-2 text-sm font-medium bg-accent text-white rounded hover:bg-blue-600 transition-colors shadow-sm flex items-center gap-2"
-                >
-                    <span>Export JSON</span>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                </button>
-            </div>
+            <button 
+                onClick={handleExport}
+                className="px-5 py-2.5 text-sm font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-700 transition-all shadow-lg"
+            >
+                Export JSON
+            </button>
         </header>
 
         <Canvas 
           elements={elements} 
           onDrop={handleDrop} 
           onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave} 
+          isDragOver={isDragOver}       
           onSelect={setSelectedId}
           selectedId={selectedId}
           onDelete={handleDelete}
+          onDragStartExisting={handleDragStartExisting}
         />
       </div>
+      <Sidebar onDragStart={handleDragStartNew} />
     </div>
   );
 }

@@ -4,5 +4,7 @@
 
 body {
   background-color: #f3f4f6;
-  overflow: hidden; /* Scroll'u engelle, app içinde çözülecek! */
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
 }
