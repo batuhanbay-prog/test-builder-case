@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Sidebar';
 import Canvas from './components/Canvas';
 
-// Grid Snap (TC-003)
 const GRID_SIZE = 20;
 const snapToGrid = (value) => Math.round(value / GRID_SIZE) * GRID_SIZE;
 
@@ -16,7 +15,7 @@ function App() {
   const [isResizing, setIsResizing] = useState(false);
   const [resizeStart, setResizeStart] = useState({ x: 0, y: 0, w: 0, h: 0 });
 
-  // KLAVYE İLE SİLME
+  // Klavye ile Silme
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
@@ -27,6 +26,15 @@ function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [selectedId]);
 
+  // --- YENİ SAYFA OLUŞTURMA (TEMİZLEME) ---
+  const handleNewPage = () => {
+    // Kullanıcıya soralım, yanlışlıkla silmesin
+    if (window.confirm("Mevcut çalışma silinecek ve yeni sayfa açılacak. Emin misiniz?")) {
+        setElements([]); // Tüm elementleri sil
+        setSelectedId(null); // Seçimi kaldır
+    }
+  };
+
   const handleDragStartNew = (e, item) => {
     setDraggedItem(item);
     setDragType('new');
@@ -35,10 +43,7 @@ function App() {
   };
 
   const handleDragStartExisting = (e, element) => {
-    if (isResizing) {
-        e.preventDefault();
-        return;
-    }
+    if (isResizing) { e.preventDefault(); return; }
     setDraggedItem(element);
     setDragType('existing');
     const rect = e.target.getBoundingClientRect();
@@ -55,7 +60,6 @@ function App() {
   const handleDrop = (x, y) => {
     setIsDragOver(false);
     if (!draggedItem) return;
-
     let finalX = snapToGrid(x - dragOffset.x);
     let finalY = snapToGrid(y - dragOffset.y);
     if (finalX < 0) finalX = 0;
@@ -67,7 +71,7 @@ function App() {
         type: draggedItem.type,
         position: { x: finalX, y: finalY },
         size: draggedItem.defaultSize,
-        zIndex: elements.length + 1, // Yeni eklenen en üste gelir
+        zIndex: elements.length + 1,
       };
       setElements([...elements, newElement]);
     } else if (dragType === 'existing') {
@@ -83,12 +87,7 @@ function App() {
     e.stopPropagation();
     setIsResizing(true);
     setDraggedItem(element);
-    setResizeStart({
-        x: e.clientX,
-        y: e.clientY,
-        w: parseInt(element.size.w) || 100,
-        h: parseInt(element.size.h) || 100
-    });
+    setResizeStart({ x: e.clientX, y: e.clientY, w: parseInt(element.size.w) || 100, h: parseInt(element.size.h) || 100 });
   };
 
   const handleResizeMove = (e) => {
@@ -111,25 +110,16 @@ function App() {
 
   const handleBringToFront = () => {
     if (!selectedId) return;
-    // En yüksek Z'yi bul ve 1 ekle
     const maxZ = Math.max(...elements.map(e => e.zIndex || 1));
-    setElements(elements.map(el => 
-        el.id === selectedId ? { ...el, zIndex: maxZ + 1 } : el
-    ));
+    setElements(elements.map(el => el.id === selectedId ? { ...el, zIndex: maxZ + 1 } : el));
   };
 
   const handleSendToBack = () => {
     if (!selectedId) return;
-    // En düşük Z'yi bul ve 1 çıkar
     const minZ = Math.min(...elements.map(e => e.zIndex || 1));
-    // DİKKAT: 1'in altına düşürürsek kaybolur. O yüzden en az 1 olsun diyoruz.
-    // Eğer hepsi 1 ise yapacak bir şey yok, zaten en arkadadır.
     let newZ = minZ - 1;
-    if (newZ < 1) newZ = 1; // Emniyet kilidi
-
-    setElements(elements.map(el => 
-        el.id === selectedId ? { ...el, zIndex: newZ } : el
-    ));
+    if (newZ < 1) newZ = 1; 
+    setElements(elements.map(el => el.id === selectedId ? { ...el, zIndex: newZ } : el));
   };
 
   const handleDelete = (id) => {
@@ -137,63 +127,86 @@ function App() {
     setSelectedId(null);
   };
 
+  const getDefaultContent = (type) => {
+    switch (type) {
+        case 'header': return { text: "MyWebsite", style: "default" };
+        case 'footer': return { copyright: "© 2025 All Rights Reserved", links: [] };
+        case 'card': return { title: "New Card Title", description: "Enter description...", image: null };
+        case 'text-content': return { html: "Column 1", plainText: "Click to edit this text..." };
+        case 'slider': return { items: ["slide1.jpg"] };
+        default: return {};
+    }
+  };
+
   const handleExport = () => {
+    const formattedElements = elements.map(el => ({
+        id: el.id,
+        type: el.type,
+        content: getDefaultContent(el.type), 
+        position: { x: el.position.x, y: el.position.y, width: el.size.w, height: el.size.h, zIndex: el.zIndex },
+        responsive: { mobile: { width: "100%", hidden: false }, tablet: { width: "100%", hidden: false } }
+    }));
     const exportData = {
-      project: { name: "Test Builder", created: new Date().toISOString() },
-      canvas: { width: 1024, grid: { enabled: true, size: GRID_SIZE } },
-      elements: elements
+      project: { name: "Test Builder Layout", version: "1.0", created: new Date().toISOString(), lastModified: new Date().toISOString() },
+      canvas: { width: 1024, height: 800, grid: { enabled: true, size: GRID_SIZE, snap: true } },
+      elements: formattedElements,
+      metadata: { totalElements: elements.length, exportFormat: "json", exportVersion: "2.0" }
     };
     const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(exportData, null, 2));
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href", dataStr);
-    downloadAnchorNode.setAttribute("download", "layout.json");
-    document.body.appendChild(downloadAnchorNode);
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
+    const a = document.createElement('a'); a.href = dataStr; a.download = "layout_tc005.json";
+    document.body.appendChild(a); a.click(); a.remove();
   };
 
   return (
-    <div 
-        className="flex h-screen font-sans text-gray-800 overflow-hidden"
-        onMouseMove={handleResizeMove}
-        onMouseUp={handleResizeEnd}
-    >
-      <div className="flex-1 flex flex-col h-screen relative">
-        <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-8 shadow-sm z-10">
+    <div className="flex h-screen font-sans text-gray-800 overflow-hidden bg-[#f3f4f6]" onMouseMove={handleResizeMove} onMouseUp={handleResizeEnd}>
+      
+      <div className="flex-1 flex flex-col h-screen relative min-w-0">
+        
+        <header className="h-16 bg-white border-b border-gray-200 flex items-center justify-between px-6 shadow-sm z-10 shrink-0">
             <div className="flex items-center gap-4">
-                <span className="font-bold text-xl text-slate-800">Page Builder</span>
-                <span className="bg-blue-100 text-blue-700 px-3 py-1 rounded-full text-xs font-bold">DRAFT</span>
-                
-                {selectedId && (
-                    <div className="flex gap-2 ml-8 border-l pl-4 border-gray-300">
-                        <button onClick={handleBringToFront} className="px-3 py-1 text-xs bg-gray-100 hover:bg-gray-200 rounded border border-gray-300 font-medium">
-                            ↑ Öne Getir
+                <span className="font-bold text-xl text-slate-800 tracking-wide">TEST BUILDER</span>
+            </div>
+            <div className="flex items-center gap-3">
+                 {selectedId && (
+                    <div className="flex gap-1 mr-4 bg-gray-100 p-1 rounded-lg border border-gray-200">
+                        <button onClick={handleBringToFront} className="p-2 hover:bg-white rounded text-gray-600 hover:text-blue-600 transition-colors" title="Öne Getir">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 10h8m-8 4h8m-8-8h8m-8 12h8"/></svg> ↑
                         </button>
-                        <button onClick={handleSendToBack} className="px-3 py-1 text-xs bg-gray-100 hover:bg-gray-200 rounded border border-gray-300 font-medium">
-                            ↓ Arkaya Gönder
+                        <button onClick={handleSendToBack} className="p-2 hover:bg-white rounded text-gray-600 hover:text-blue-600 transition-colors" title="Arkaya Gönder">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M8 10h8m-8 4h8m-8-8h8m-8 12h8"/></svg> ↓
+                        </button>
+                        <button onClick={() => handleDelete(selectedId)} className="p-2 hover:bg-red-50 rounded text-gray-600 hover:text-red-500 transition-colors" title="Sil">
+                           🗑️
                         </button>
                     </div>
                 )}
+                <button onClick={handleExport} className="px-4 py-2 text-sm font-medium bg-[#111827] text-white rounded-md hover:bg-black transition-all shadow-lg flex items-center gap-2">
+                    <span>Export JSON</span>
+                </button>
             </div>
-            <button onClick={handleExport} className="px-5 py-2.5 text-sm font-semibold bg-slate-900 text-white rounded-lg hover:bg-slate-700 transition-all shadow-lg">
-                Export JSON
-            </button>
         </header>
 
-        <Canvas 
-          elements={elements} 
-          onDrop={handleDrop} 
-          onDragOver={handleDragOver}
-          onDragLeave={() => setIsDragOver(false)}
-          isDragOver={isDragOver}
-          onSelect={setSelectedId}
-          selectedId={selectedId}
-          onDelete={handleDelete}
-          onDragStartExisting={handleDragStartExisting}
-          onResizeStart={handleResizeStart}
-        />
+        <div className="flex-1 overflow-auto p-8 flex justify-center bg-gray-100 relative">
+            <Canvas 
+            elements={elements} 
+            onDrop={handleDrop} 
+            onDragOver={handleDragOver}
+            onDragLeave={() => setIsDragOver(false)}
+            isDragOver={isDragOver}
+            onSelect={setSelectedId}
+            selectedId={selectedId}
+            onDelete={handleDelete}
+            onDragStartExisting={handleDragStartExisting}
+            onResizeStart={handleResizeStart}
+            onBringToFront={handleBringToFront}
+            onSendToBack={handleSendToBack}
+            />
+        </div>
       </div>
-      <Sidebar onDragStart={handleDragStartNew} />
+      
+      {/* onNewPage prop'unu buraya ekledik */}
+      <Sidebar onDragStart={handleDragStartNew} onNewPage={handleNewPage} />
+      
     </div>
   );
 }

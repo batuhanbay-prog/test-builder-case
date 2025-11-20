@@ -1,34 +1,50 @@
 import React from 'react';
 import { TOOLBAR_ITEMS } from '../constants/elementTypes';
+import { FilePlus } from 'lucide-react';
 
-const Sidebar = ({ onDragStart }) => {
+const Sidebar = ({ onDragStart, onNewPage }) => { // <-- onNewPage'i buraya ekledik
   return (
-    <div className="w-64 bg-sidebar-bg text-white flex flex-col h-screen shadow-xl z-20">
-      <div className="p-5 border-b border-gray-700">
-        <h1 className="text-xl font-bold tracking-wider text-blue-400">Page Builder</h1>
-        <p className="text-xs text-gray-400 mt-1">v1.0.2</p>
-      </div>
+    <div className="w-96 bg-[#111827] text-white flex flex-col h-screen border-l border-gray-800 shrink-0 shadow-2xl z-20">
       
-      <div className="p-4 flex-1 overflow-y-auto">
-        <h2 className="text-xs uppercase text-gray-500 font-semibold mb-4">Components</h2>
-        <div className="grid gap-3">
+      {/* Üst Başlık */}
+      <div className="p-6 pb-4">
+        <h1 className="text-xl font-bold text-blue-500 mb-6 tracking-tight">Components</h1>
+        
+        {/* New Page Butonu */}
+        <div 
+            onClick={onNewPage} // <-- Tıklayınca fonksiyon çalışacak
+            className="bg-[#1f2937] p-4 rounded-lg flex items-center justify-between border border-gray-700 mb-2 cursor-pointer hover:border-blue-500 transition-colors group active:scale-95"
+        >
+            <span className="text-sm font-medium text-gray-300 group-hover:text-white">New Page</span>
+            <FilePlus size={18} className="text-gray-500 group-hover:text-blue-400"/>
+        </div>
+      </div>
+
+      {/* Bileşen Listesi */}
+      <div className="px-6 flex-1 overflow-y-auto custom-scrollbar">
+        <div className="space-y-4">
           {TOOLBAR_ITEMS.map((item) => (
             <div
               key={item.type}
               draggable
-              onDragStart={(e) => onDragStart(e, item, 'new')}
-              className="flex items-center gap-3 p-3 bg-slate-700 rounded-lg cursor-grab hover:bg-accent transition-all duration-200 hover:shadow-lg active:cursor-grabbing border border-transparent hover:border-blue-400"
+              onDragStart={(e) => onDragStart(e, item)}
+              className="flex items-start gap-4 p-4 bg-[#1f2937] rounded-xl cursor-grab hover:bg-[#374151] hover:shadow-lg active:cursor-grabbing border border-gray-800 hover:border-blue-500/50 transition-all group"
             >
-              <div className="w-8 h-8 bg-slate-600 rounded flex items-center justify-center text-sm font-bold">
-                {item.icon}
+              <div className="p-3 bg-[#111827] rounded-lg text-blue-400 group-hover:text-white group-hover:bg-blue-600 transition-colors">
+                <item.icon size={24} />
               </div>
-              <span className="text-sm font-medium">{item.label}</span>
+              
+              <div>
+                  <span className="block text-base font-semibold text-gray-200 group-hover:text-white">{item.label}</span>
+                  <span className="text-xs text-gray-500 mt-1">{item.description}</span>
+              </div>
             </div>
           ))}
         </div>
       </div>
-      <div className="p-4 border-t border-gray-700 text-center text-xs text-gray-600">
-         Batuhan Dev © 2025
+
+      <div className="p-4 border-t border-gray-800 text-center">
+         <p className="text-[10px] text-gray-600">Batuhan Dev © 2025</p>
       </div>
     </div>
   );
